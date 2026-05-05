@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-use App\Models\Divisi;
 use App\Models\Pegawai;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -12,87 +10,132 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    /* =========================
+        FORM LOGIN
+    ========================== */
     public function login()
     {
-        $title = 'login';
+        $title = 'Login';
         return view('auth.login', compact('title'));
     }
 
+    /* =========================
+        PROSES LOGIN
+        (Email / Nama / NIS)
+    ========================== */
     public function loginAction(Request $request)
     {
         $request->validate([
-            'login' => 'required', // Bisa email atau nip
+            'login' => 'required', // email atau nama atau NIS
             'password' => 'required',
         ]);
 
-        // Cek apakah input login berupa email atau nip
-        $loginType = filter_var($request->input('login'), FILTER_VALIDATE_EMAIL) ? 'email' : 'nip';
-
-        // Ambil hanya login dan password
-        $credentials = [
-            $loginType => $request->input('login'),
-            'password' => $request->input('password'),
-        ];
-        // dd($credentials);
-        try {
-            //code...
-            if (!Auth::attempt($credentials)) {
-                return back()->with('error', 'Invalid email, NIP, or password');
+        $login = $request->login;
+        
+        // 🔄 PERBAIKAN: Cek apakah input berupa email, nama, atau NIS
+        if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+            // Login menggunakan email
+            $credentials = [
+                'email' => $login,
+                'password' => $request->password,
+            ];
+        } else {
+            // Cek apakah input berupa NIS (numeric) atau Nama (string)
+            // Cari user berdasarkan NIS atau Nama
+            $user = User::where('nip', $login)->orWhere('name', $login)->first();
+            
+            if (!$user) {
+                return back()->with('error', 'Email / Nama / NIS tidak ditemukan');
             }
-
-            return redirect()->route('dashboard');
-        } catch (\Throwable $th) {
-            return response()->json([
-                'message' => $th->getMessage()
-            ]);
+            
+            $credentials = [
+                'email' => $user->email,
+                'password' => $request->password,
+            ];
         }
 
-        // Coba login
+        // Attempt login
+        if (!Auth::attempt($credentials)) {
+            return back()->with('error', 'Email / Nama / NIS atau password salah');
+        }
+
+        $user = Auth::user();
+
+        // Redirect berdasarkan role
+        if ($user->role === 'admin') {
+            return redirect()->route('dashboard.admin');
+        }
+
+        if ($user->role === 'siswa') {
+            return redirect()->route('dashboard.siswa');
+        }
+
+        // Role tidak valid
+        Auth::logout();
+        return redirect()->route('login')
+            ->with('error', 'Role tidak dikenali, hubungi admin');
     }
 
+    /* =========================
+        FORM REGISTER
+        (KHUSUS SISWA)
+    ========================== */
     public function register()
     {
-        $title = 'register';
+        $title = 'Register';
         return view('auth.register', compact('title'));
     }
 
+    /* =========================
+        PROSES REGISTER
+        (SISWA – TANPA EMAIL INPUT)
+    ========================== */
     public function registerAction(Request $request)
     {
         $request->validate([
-            'name' => 'required',
-            'nip' => 'required|unique:pegawai',
-            'jabatan' => 'required',
-            'email' => 'required|email|unique:users',
-            'password' => 'required|min:8',
+            'name' => 'required|string|max:255',
+            'nip' => 'required|unique:users,nip|unique:pegawai,nip',
+            'jabatan' => 'required|string', // jabatan = kelas
+            'password' => 'required|min:4|confirmed',
         ]);
 
+        // Simpan ke tabel pegawai (profil siswa)
         $pegawai = Pegawai::create([
             'nama' => $request->name,
-            'nip' => $request->nip,
-            'jabatan' => $request->jabatan,
+            'nip' => $request->nip,        // NIS
+            'jabatan' => $request->jabatan, // Kelas
             'foto' => null,
             'tanggal_lahir' => null,
             'is_pejabat' => 0,
             'jenis_pejabat' => null,
         ]);
 
+        // Simpan ke tabel users
         $user = User::create([
             'name' => $request->name,
-            'email' => $request->email,
-            'nip' => $request->nip,
+            // Email dummy otomatis
+            'email' => $request->nip . '@student.local',
+            'nip' => $request->nip, // NIS
             'pegawai_id' => $pegawai->id,
-            'role' => 'admin',
+            'role' => 'siswa',
             'password' => Hash::make($request->password),
         ]);
 
+        // Login otomatis
         Auth::login($user);
 
-        return redirect()->route('dashboard');
+        return redirect()->route('dashboard.siswa');
     }
 
+    /* =========================
+        LOGOUT
+    ========================== */
     public function logout(Request $request)
     {
         Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
         return redirect()->route('login');
     }
 }

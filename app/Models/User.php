@@ -53,4 +53,12 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Pegawai::class);
     }
+
+    /**
+     * RELASI KE TABEL SISWA (TAMBAHKAN INI)
+     */
+    public function siswa()
+    {
+        return $this->hasOne(Siswa::class, 'user_id');
+    }
 }

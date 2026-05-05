@@ -20,7 +20,15 @@
         <div class="layout-container">
             <!-- Menu -->
 
-            @include('includes.sidebar')
+            {{-- SIDEBAR DINAMIS BERDASARKAN ROLE --}}
+            @auth
+                @if(auth()->user()->role === 'siswa')
+                    @include('includes.sidebar2') {{-- SIDEBAR SISWA --}}
+                @else
+                    @include('includes.sidebar') {{-- SIDEBAR ADMIN --}}
+                @endif
+            @endauth
+
             <!-- / Menu -->
 
             <!-- Layout container -->
@@ -39,16 +47,18 @@
                             <nav aria-label="breadcrumb" class="mb-3">
                                 <ol class="breadcrumb" style="--bs-breadcrumb-divider: '›';">
 
-                                {{-- Icon Home --}}
-                                <li class="breadcrumb-item">
-                                    <a href="{{ route('dashboard') }}" class="text-decoration-none">
-                                        <i class="bx bx-home fs-10"></i> {{-- fs-6 lebih kecil, fs-5 sedang --}}
-                                    </a>
-                                </li>
+                                    {{-- Icon Home --}}
+                                    <li class="breadcrumb-item">
+                                        <a href="{{ auth()->user()->role === 'siswa'
+                                            ? route('dashboard.siswa')
+                                            : route('dashboard') }}"
+                                           class="text-decoration-none">
+                                            <i class="bx bx-home fs-10"></i>
+                                        </a>
+                                    </li>
 
-
-                                {{-- Dynamic Items --}}
-                                @yield('breadcrumb')
+                                    {{-- Dynamic Items --}}
+                                    @yield('breadcrumb')
                                 </ol>
                             </nav>
                         @endif
@@ -72,8 +82,11 @@
         <div class="layout-overlay layout-menu-toggle"></div>
     </div>
     <!-- / Layout wrapper -->
-    @include('includes.script')
+
+   @include('includes.script')
     @stack('js')
+
+
     <style>
         /* backdrop SweetAlert menutupi seluruh layar (navbar + sidebar) */
         .swal2-container {
@@ -87,5 +100,4 @@
     </style>
 
 </body>
-
 </html>
